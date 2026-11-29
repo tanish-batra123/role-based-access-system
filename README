@@ -1,113 +1,150 @@
-# 🔐 RBAC Authentication API
+# RBAC Authentication API
 
-A backend authentication and authorization system built using **Node.js, Express.js, and MongoDB**, implementing Role-Based Access Control (RBAC) with JWT authentication, refresh-token cookies, and permission-based authorization.
+A Node.js and Express.js authentication API implementing **Role-Based Access Control (RBAC)** with MongoDB, JWT access tokens, and refresh-token cookies.
 
-The system provides secure user authentication and controls access to protected resources based on assigned roles and permissions.
+## Features
 
-## 🚀 Features
+- User registration and login
+- Password hashing using bcrypt
+- JWT-based authentication
+- Short-lived access tokens
+- Refresh tokens stored in HTTP-only cookies
+- Access token renewal using refresh tokens
+- Protected user profile endpoint
+- Role-based authorization middleware
+- Permission-based access control
+- MongoDB models for Users, Roles, and Permissions
+- Automatic seeding of roles and permissions at startup
 
-- **User Authentication**
-  - User registration and login
-  - Password hashing using bcrypt
-  - JWT-based authentication
-  - Short-lived access tokens
-
-- **Token Management**
-  - Access token and refresh token implementation
-  - HTTP-only cookies for refresh tokens
-  - Refresh token endpoint to generate new access tokens
-  - Secure logout with refresh-cookie clearing
-
-- **Role-Based Access Control (RBAC)**
-  - Dynamic role management
-  - Permission-based authorization
-  - Role and permission mapping
-  - Middleware-based access protection
-
-- **Database Management**
-  - MongoDB integration using Mongoose
-  - Separate User, Role, and Permission models
-  - Automatic seeding of roles and permissions at startup
-
-- **Protected Routes**
-  - Authentication middleware
-  - Role-based authorization middleware
-  - Protected user profile endpoint
-
-## 🛠️ Tech Stack
-
-| Technology | Purpose |
-|---|---|
-| Node.js | JavaScript runtime |
-| Express.js | Backend framework |
-| MongoDB | Database |
-| Mongoose | ODM |
-| JWT | Authentication |
-| bcrypt | Password hashing |
-| Cookie Parser | Cookie handling |
-| dotenv | Environment configuration |
-
-## 📁 Project Setup
-
-### Prerequisites
+## Tech Stack
 
 - Node.js
+- Express.js
 - MongoDB
-- npm
+- Mongoose
+- JSON Web Token (JWT)
+- bcrypt
+- Cookie Parser
+- dotenv
 
-### 1. Clone the repository
+## Installation
+
+Clone the repository:
 
 ```bash
 git clone <your-repository-url>
 cd <project-folder>
 ```
 
-### 2. Install dependencies
+Install dependencies:
 
 ```bash
 npm install
 ```
 
-### 3. Configure environment variables
+## Environment Variables
 
 Create a `.env` file in the project root:
 
 ```env
 MONGO_URI=mongodb://localhost:27017/rbac
-
-ACCESS_SECRET=replace-with-a-long-random-secret
-REFRESH_SECRET=replace-with-another-long-random-secret
-
+ACCESS_SECRET=your-access-secret
+REFRESH_SECRET=your-refresh-secret
 PORT=3000
 ```
 
-### 4. Start the development server
+## Run the Project
+
+Start the development server:
 
 ```bash
 npm run dev
 ```
 
-Server will run at:
+Server runs at:
 
-```text
-http://localhost:3000
-```
+`http://localhost:3000`
 
-## 🔑 Authentication Flow
+## API Endpoints
 
-The application uses a dual-token authentication mechanism.
+All API routes use the `/api/v1` prefix.
 
-1. **Login:** User submits credentials.
-2. **Verification:** Password is verified against the hashed password stored in MongoDB.
-3. **Token Generation:** Server generates an access token and a refresh token.
-4. **Access Token:** Used to authenticate protected API requests.
-5. **Refresh Token:** Stored in an HTTP-only cookie and used to generate a new access token when the current one expires.
-6. **Logout:** Refresh-token cookie is cleared.
+| Method | Endpoint | Description |
+|:---|:---|:---|
+| GET | `/` | Check server status |
+| POST | `/api/v1/register` | Register a new user |
+| POST | `/api/v1/login` | Login user |
+| GET | `/api/v1/refresh` | Generate a new access token |
+| GET | `/api/v1/logout` | Clear refresh-token cookie |
+| GET | `/api/v1/profile` | Get authenticated user profile |
 
-## 🛡️ Role-Based Access Control Flow
+## Authentication Flow
 
-RBAC determines what resources a user can access based on their assigned role and permissions.
+1. User registers with name, email, password, and role.
+2. Password is hashed using bcrypt.
+3. User logs in with valid credentials.
+4. Server generates an access token and refresh token.
+5. Refresh token is stored in an HTTP-only cookie.
+6. Access token is sent with protected API requests.
+7. When the access token expires, the refresh endpoint generates a new access token.
+8. Logout clears the refresh-token cookie.
+
+## Authorization Flow
+
+The application uses Role-Based Access Control to restrict resources based on user roles and permissions.
 
 ```text
 Client Request
       |
+      v
+Authentication Middleware
+      |
+      v
+Verify JWT Access Token
+      |
+      v
+Extract User ID
+      |
+      v
+Fetch User Roles
+      |
+      v
+Authorization Middleware
+      |
+      v
+Check Role / Permission
+      |
+      +---- Allowed ----> Controller
+      |
+      +---- Denied -----> 403 Forbidden
+```
+
+## Protected Routes
+
+The profile endpoint requires a valid access token.
+
+Include the following header in your request:
+
+```http
+Authorization: Bearer <access-token>
+```
+
+## Security
+
+- Passwords are hashed before storing them in MongoDB.
+- Access tokens have a short expiration time.
+- Refresh tokens use HTTP-only cookies.
+- Authentication and authorization are handled separately.
+- Environment variables are used for sensitive configuration.
+
+For production, enable secure cookies, HTTPS, refresh-token rotation, and server-side token revocation.
+
+## Project Objective
+
+The goal of this project is to understand and implement authentication and authorization mechanisms used in real-world backend applications.
+
+It demonstrates JWT authentication, refresh-token management, middleware-based authorization, and dynamic role and permission management.
+
+---
+
+**Built with Node.js, Express.js, MongoDB and JWT.**
