@@ -1,0 +1,62 @@
+# RBAC Authentication API
+
+A Node.js and Express authentication API with role-based access control, MongoDB persistence, JWT access tokens, and refresh-token cookies.
+
+## Features
+
+- User registration and login
+- Password hashing with bcrypt
+- Short-lived JWT access tokens
+- Refresh-token cookies
+- Protected profile endpoint
+- MongoDB/Mongoose models for users, roles, and permissions
+- Automatic permission, role, and user seeding at startup
+
+## Requirements
+
+- Node.js
+- MongoDB
+
+## Environment variables
+
+Create a `.env` file in the project root:
+
+```env
+MONGO_URI=mongodb://localhost:27017/rbac
+ACCESS_SECRET=replace-with-a-long-random-secret
+REFRESH_SECRET=replace-with-another-long-random-secret
+PORT=3000
+```
+
+## Installation
+
+```bash
+npm install
+```
+
+## Running the server
+
+```bash
+npm run dev
+```
+
+The server runs on `http://localhost:3000` by default.
+
+## API endpoints
+
+All API routes use the `/api/v1` prefix.
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/` | Check that the server is running |
+| `POST` | `/api/v1/register` | Register a user |
+| `POST` | `/api/v1/login` | Log in and receive an access token |
+| `GET` | `/api/v1/refresh` | Generate an access token using the refresh cookie |
+| `GET` | `/api/v1/logout` | Clear the refresh-token cookie |
+| `GET` | `/api/v1/profile` | Get the authenticated user's profile |
+
+The profile endpoint requires a bearer access token:
+
+```http
+Authorization: Bearer <access-token>
+```
