@@ -1,22 +1,25 @@
 import jwt from "jsonwebtoken";
+import {randomUUID} from "crypto"
 
 export const createAccessToken=(user)=>{
   const token=jwt.sign(
     {
-        sub:user._id.toString(),role:user.role.name
+        sub:user._id.toString(),role:user.role.name,jti:randomUUID()
 
-    },process.env.ACCESS_SECRET,{expiresIn:'3m'}
+    },process.env.ACCESS_SECRET,{expiresIn:'15m'}
   )
   return token;
 }
-export const createRefreshToken=(user)=>{
+// const REFRESH_TTL = 7 * 24 * 60 * 60;
+export const createRefreshToken=(user,sid = randomUUID())=>{
+  const jti = randomUUID();
     const token=jwt.sign(
     {
-       sub:user._id.toString(),role:user.role.name
+       sub:user._id.toString(),role:user.role.name,sid,jti
 
     },process.env.REFRESH_SECRET,{expiresIn:'7d'}
   )
-  return token;
+  return { token, sid, jti };
 }
 
 export const verifyAccessToken=(token)=>{

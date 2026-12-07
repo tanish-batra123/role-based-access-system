@@ -1,7 +1,9 @@
 import { decode } from "jsonwebtoken";
 import { createAccessToken, createRefreshToken, refreshTokenHttpOnlyCookie, verifyRefreshToken } from "../../../shared/utils/token.js";
-import { login, register } from "../services/auth.service.js";
+import { login, logoutService, register, rotateRefreshToken } from "../services/auth.service.js";
 import { UserModel } from "../models/user.js";
+import { redis } from "../../../shared/config/redis.js";
+import {randomUUID} from "crypto"
 
 export const  registerController=async (req,res) => {
     const userInfo=req.body;
@@ -12,11 +14,12 @@ export const  registerController=async (req,res) => {
 
     
 }
-
-export const sendToken=(user,res)=>{
+const REFRESH_TTL = 7 * 24 * 60 * 60;
+export const sendToken=async(user,res)=>{
+      const sid = randomUUID();
   const accessToken=createAccessToken(user);
-  const refreshToken=createRefreshToken(user);
-
+  const { token: refreshToken, jti} = createRefreshToken(user, sid);
+   await redis.set( `refresh-session:${sid}`,jti, { ex: REFRESH_TTL });
   res.cookie("refreshToken",refreshToken,refreshTokenHttpOnlyCookie)
   
   return accessToken;
@@ -24,24 +27,53 @@ export const sendToken=(user,res)=>{
 }
 
 export const refreshTokenController =async (req,res) => {
-    const refreshToken=req.cookies.refreshToken;
+    const oldRefreshToken = req.cookies.refreshToken;
+
    
-     if (!refreshToken) {
+     if (!oldRefreshToken) {
         return res.status(401).json({
             success: false,
             message: "Refresh token not found"
         });
     }
-     const decoded=verifyRefreshToken(refreshToken);
-     const user=await UserModel.findById(decoded.sub);
-      if (!user) {
+     const decoded=verifyRefreshToken(oldRefreshToken);
+     if (!decoded.sid || !decoded.jti || !decoded.sub) {
+        return res.status(401).json({
+            success: false,
+            message: "Invalid refresh token"
+        });
+    }
+      const user = await UserModel.findById(decoded.sub);
+
+    if (!user) {
         return res.status(401).json({
             success: false,
             message: "User not found"
         });
     }
+    const {
+        token: newRefreshToken,
+        jti: newJti
+    } = createRefreshToken(user, decoded.sid);
+     const rotated = await rotateRefreshToken(
+        decoded.sid,
+        decoded.jti,
+        newJti
+    );
+     if (!rotated) {
+        return res.status(401).json({
+            success: false,
+            message: "Refresh token already used or revoked"
+        });
+    }
 
     const accessToken = createAccessToken(user);
+    res.cookie(
+        "refreshToken",
+        newRefreshToken,
+        refreshTokenHttpOnlyCookie
+    );
+
 
     return res.status(200).json({
         success: true,
@@ -53,7 +85,7 @@ export const refreshTokenController =async (req,res) => {
 export const loginController=async (req,res) => {
     const userInfo=req.body;
     const user=await login(userInfo);
-    const accessToken=sendToken(user,res);
+    const accessToken=await sendToken(user,res);
      return res.status(201).json({
         success: true,
         message: "User login successfully",
@@ -62,7 +94,6 @@ export const loginController=async (req,res) => {
     });
     
 }
-
 
 
 export const getProfileController = async (req, res) => {
@@ -90,7 +121,13 @@ export const getProfileController = async (req, res) => {
     }
 };
 export const logoutController = async (req, res) => {
+        const decoded = req.user;
+        console.log("decoded",decoded);
+        
 
+        await logoutService(decoded);
+
+        
     res.clearCookie("refreshToken", refreshTokenHttpOnlyCookie);
 
     return res.status(200).json({

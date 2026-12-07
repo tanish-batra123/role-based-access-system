@@ -8,5 +8,5 @@ export const authRouter=express.Router();
 authRouter.post('/register',registerController);
 authRouter.post('/login',loginController);
 authRouter.get('/refresh',refreshTokenController);
-authRouter.get('/logout',logoutController)
+authRouter.get('/logout',isAuthMiddleware,logoutController)
 authRouter.get('/profile',isAuthMiddleware,getProfileController)

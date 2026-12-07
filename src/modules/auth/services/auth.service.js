@@ -1,3 +1,5 @@
+
+import { redis } from "../../../shared/config/redis.js";
 import { compareHash, hashPassword } from "../../../shared/utils/hashToken.js";
 import { roleModel } from "../models/role.js";
 import { UserModel } from "../models/user.js"
@@ -34,7 +36,6 @@ export const login=async (userInfo) => {
     if(!user){
         throw new Error("user is not exist");
     }
-     console.log('usert pass',password,user.password)
     const isHash=await compareHash(password,user.password);
     
     if(!isHash){
@@ -44,8 +45,35 @@ export const login=async (userInfo) => {
     return user;
     
 }
+export const rotateRefreshToken = async (sid, oldJti, newJti) => {
+    const key = `refresh-session:${sid}`;
+//atomicity implement kri h
+    const script = `
+        local current = redis.call("GET", KEYS[1])
 
-const logoutController=async(req,res)=>{
-    
+        if current ~= ARGV[1] then
+            return 0
+        end
+
+        redis.call("SET", KEYS[1], ARGV[2], "EX", ARGV[3])
+
+        return 1
+    `;
+
+    const result = await redis.eval(
+        script,
+        [key],
+        [oldJti, newJti, 7 * 24 * 60 * 60]
+    );
+
+    return Number(result) === 1;
+};
+
+export const logoutService=async(decoded)=>{
+    const remainingTime=decoded.exp-Math.floor(Date.now()/1000);
+    if(remainingTime > 0){
+        await redis.set(`blacklist:${decoded.jti}`,"revoked",{ex:remainingTime})
+    }
+    return true;
 
 }

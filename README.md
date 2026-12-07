@@ -1,9 +1,12 @@
 # RBAC Authentication API
 
-A Node.js and Express.js authentication API implementing **Role-Based Access Control (RBAC)** with MongoDB, JWT access tokens, and refresh-token cookies.
+A Node.js and Express.js authentication API implementing **Role-Based Access Control (RBAC)** with MongoDB, JWT authentication, and Redis-based session management.
+
+The project demonstrates secure authentication using short-lived access tokens, refresh-token rotation, server-side token revocation, and role/permission-based authorization.
 
 ## Features
 
+### Authentication
 - User registration and login
 - Password hashing using bcrypt
 - JWT-based authentication
@@ -11,21 +14,44 @@ A Node.js and Express.js authentication API implementing **Role-Based Access Con
 - Refresh tokens stored in HTTP-only cookies
 - Access token renewal using refresh tokens
 - Protected user profile endpoint
-- Role-based authorization middleware
+
+### Refresh Token Management
+- Refresh Token Rotation
+- Unique `sid` (Session ID) for every login session
+- Unique `jti` (JWT ID) for every refresh token
+- Redis-based refresh session storage
+- Atomic refresh-token rotation using Redis Lua scripts
+- Refresh-token replay protection
+- Revocation of refresh sessions during logout
+- Automatic session expiration using Redis TTL
+
+### Authorization
+- Role-Based Access Control (RBAC)
 - Permission-based access control
+- Authentication and authorization middleware
 - MongoDB models for Users, Roles, and Permissions
 - Automatic seeding of roles and permissions at startup
 
+### Security
+- Access token blacklisting using Redis
+- Server-side token revocation
+- HTTP-only refresh-token cookies
+- Centralized error handling
+- Separate access-token and refresh-token secrets
+
 ## Tech Stack
 
-- Node.js
-- Express.js
-- MongoDB
-- Mongoose
-- JSON Web Token (JWT)
-- bcrypt
-- Cookie Parser
-- dotenv
+| Technology | Purpose |
+|---|---|
+| Node.js | Backend runtime |
+| Express.js | REST API framework |
+| MongoDB | Database |
+| Mongoose | MongoDB ODM |
+| JWT | Authentication tokens |
+| bcrypt | Password hashing |
+| Redis (Upstash) | Session management and token revocation |
+| Cookie Parser | Reading HTTP cookies |
+| dotenv | Environment configuration |
 
 ## Installation
 
@@ -48,10 +74,16 @@ Create a `.env` file in the project root:
 
 ```env
 MONGO_URI=mongodb://localhost:27017/rbac
+
 ACCESS_SECRET=your-access-secret
 REFRESH_SECRET=your-refresh-secret
+
 PORT=3000
 ```
+
+Configure your Redis connection credentials according to your Redis client configuration.
+
+**Never commit your `.env` file or expose your secrets publicly.**
 
 ## Run the Project
 
@@ -63,88 +95,73 @@ npm run dev
 
 Server runs at:
 
-`http://localhost:3000`
+```text
+http://localhost:3000
+```
 
 ## API Endpoints
 
 All API routes use the `/api/v1` prefix.
 
 | Method | Endpoint | Description |
-|:---|:---|:---|
+|---|---|---|
 | GET | `/` | Check server status |
 | POST | `/api/v1/register` | Register a new user |
 | POST | `/api/v1/login` | Login user |
-| GET | `/api/v1/refresh` | Generate a new access token |
-| GET | `/api/v1/logout` | Clear refresh-token cookie |
+| POST | `/api/v1/refresh` | Rotate refresh token and generate a new access token |
+| POST | `/api/v1/logout` | Revoke session and blacklist access token |
 | GET | `/api/v1/profile` | Get authenticated user profile |
 
 ## Authentication Flow
 
-1. User registers with name, email, password, and role.
-2. Password is hashed using bcrypt.
+1. User registers with name, email, and password.
+2. Password is hashed using bcrypt before storing it in MongoDB.
 3. User logs in with valid credentials.
-4. Server generates an access token and refresh token.
+4. Server generates:
+   - Short-lived access token
+   - Refresh token with a unique session ID (`sid`) and token ID (`jti`)
 5. Refresh token is stored in an HTTP-only cookie.
-6. Access token is sent with protected API requests.
-7. When the access token expires, the refresh endpoint generates a new access token.
-8. Logout clears the refresh-token cookie.
+6. Redis stores the current valid refresh-token JTI against its session ID.
+7. Access token is sent with protected API requests.
+8. When the access token expires, the client calls the refresh endpoint.
+9. Server verifies the refresh token and checks its JTI against Redis.
+10. A new refresh token is generated and the previous JTI is atomically replaced in Redis.
+11. Reusing an old refresh token is rejected.
+12. On logout, the refresh session is revoked and the access token is blacklisted.
 
-## Authorization Flow
+## Refresh Token Rotation
 
-The application uses Role-Based Access Control to restrict resources based on user roles and permissions.
+The application implements refresh-token rotation to prevent the reuse of previously issued refresh tokens.
+
+Each login creates an independent session.
+
+Example Redis structure:
 
 ```text
-Client Request
-      |
-      v
-Authentication Middleware
-      |
-      v
-Verify JWT Access Token
-      |
-      v
-Extract User ID
-      |
-      v
-Fetch User Roles
-      |
-      v
-Authorization Middleware
-      |
-      v
-Check Role / Permission
-      |
-      +---- Allowed ----> Controller
-      |
-      +---- Denied -----> 403 Forbidden
+refresh-session:<SID-1> -> <JTI-1>
+refresh-session:<SID-2> -> <JTI-2>
+refresh-session:<SID-3> -> <JTI-3>
 ```
 
-## Protected Routes
+During a successful refresh:
 
-The profile endpoint requires a valid access token.
+- The existing refresh token is verified.
+- Its `sid` and `jti` are extracted.
+- Redis checks whether the JTI matches the currently valid session token.
+- A new refresh token with the same SID and a different JTI is generated.
+- A Redis Lua script atomically validates the old JTI and replaces it with the new JTI.
+- The new refresh token is sent through an HTTP-only cookie.
 
-Include the following header in your request:
+If an old refresh token is reused, the JTI validation fails and the request is rejected with `401 Unauthorized`.
 
-```http
-Authorization: Bearer <access-token>
-```
+## Redis Session Management
 
-## Security
+Redis is used for two important purposes:
 
-- Passwords are hashed before storing them in MongoDB.
-- Access tokens have a short expiration time.
-- Refresh tokens use HTTP-only cookies.
-- Authentication and authorization are handled separately.
-- Environment variables are used for sensitive configuration.
+**1. Refresh Session Storage**
 
-For production, enable secure cookies, HTTPS, refresh-token rotation, and server-side token revocation.
+Stores the currently valid refresh-token JTI for each login session.
 
-## Project Objective
+**2. Access Token Blacklisting**
 
-The goal of this project is to understand and implement authentication and authorization mechanisms used in real-world backend applications.
-
-It demonstrates JWT authentication, refresh-token management, middleware-based authorization, and dynamic role and permission management.
-
----
-
-**Built with Node.js, Express.js, MongoDB and JWT.**
+Stores revoked access-token JTIs until their original expiration
